@@ -44,6 +44,8 @@ function formatTime(dateStr: string) {
 
 type NoteType = 'text' | 'urgent' | 'task';
 
+const MOOD_EMOJIS = ['😫', '😟', '😐', '🙂', '😊'];
+
 export default function ShiftPage() {
   const router = useRouter();
   const [shift, setShift] = useState<Shift | null>(null);
@@ -54,6 +56,8 @@ export default function ShiftPage() {
   const [submitting, setSubmitting] = useState(false);
   const [duration, setDuration] = useState('');
   const [showHandoff, setShowHandoff] = useState(false);
+  const [moodStep, setMoodStep] = useState(true);
+  const [mood, setMood] = useState<number | null>(null);
   const [summary, setSummary] = useState('');
   const [ending, setEnding] = useState(false);
   const [done, setDone] = useState(false);
@@ -102,7 +106,6 @@ export default function ShiftPage() {
       const data = JSON.parse(e.data);
       if (data.type === 'new_note' && data.worker !== currentUserRef.current) {
         addToast(`New note added by ${data.worker}`, 'success');
-        // Refresh notes
         if (shift) {
           fetch(`/api/notes?shiftId=${shift.id}`)
             .then(r => r.json())
@@ -131,7 +134,6 @@ export default function ShiftPage() {
     if (!content.trim() || !shift) return;
     setSubmitting(true);
 
-    // Optimistic update
     const optimisticNote: Note = {
       id: -Date.now(),
       content: content.trim(),
@@ -154,7 +156,6 @@ export default function ShiftPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        // Replace optimistic with real
         setNotes(prev => prev.map(n => n.id === optimisticNote.id ? data.note : n));
         addToast('Note added ✓', 'success');
       } else {
@@ -193,6 +194,8 @@ export default function ShiftPage() {
     if (regular.length > 0) auto += `📝 Notes:\n${regular.map(n => `- ${n.content}`).join('\n')}`;
     if (!auto) auto = 'Quiet shift. No major issues.';
     setSummary(auto.trim());
+    setMoodStep(true);
+    setMood(null);
     setShowHandoff(true);
   }
 
@@ -200,10 +203,13 @@ export default function ShiftPage() {
     if (!shift) return;
     setEnding(true);
     try {
+      const body: Record<string, unknown> = { summary, ended_at: new Date().toISOString() };
+      if (mood !== null) body.mood = mood;
+
       const res = await fetch(`/api/shifts/${shift.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ summary, ended_at: new Date().toISOString() }),
+        body: JSON.stringify(body),
       });
       if (res.ok) {
         setDone(true);
@@ -398,7 +404,9 @@ export default function ShiftPage() {
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-4">
           <div className="bg-[#1a1a1a] rounded-2xl border border-white/10 w-full max-w-lg">
             <div className="flex items-center justify-between p-5 border-b border-white/5">
-              <h2 className="text-xl font-black">Shift Handoff</h2>
+              <h2 className="text-xl font-black">
+                {done ? 'Shift Handed Off!' : moodStep ? 'How was your shift?' : 'Shift Handoff'}
+              </h2>
               {!done && (
                 <button onClick={() => setShowHandoff(false)} className="text-gray-500 hover:text-white transition">
                   <X className="w-5 h-5" />
@@ -412,8 +420,50 @@ export default function ShiftPage() {
                 <h3 className="text-2xl font-black mb-2">Shift handed off!</h3>
                 <p className="text-gray-400">Next team will see this. Redirecting...</p>
               </div>
+            ) : moodStep ? (
+              <div className="p-5 space-y-6">
+                <p className="text-gray-400 text-sm text-center">Rate your shift so the team can track wellbeing over time.</p>
+                <div className="flex justify-center gap-3">
+                  {MOOD_EMOJIS.map((emoji, idx) => {
+                    const value = idx + 1;
+                    return (
+                      <button
+                        key={value}
+                        onClick={() => setMood(value)}
+                        className={`text-4xl p-3 rounded-2xl transition hover:scale-110 active:scale-95 ${
+                          mood === value ? 'bg-white/20 ring-2 ring-pink-500' : 'bg-white/5 hover:bg-white/10'
+                        }`}
+                        title={`${value}/5`}
+                      >
+                        {emoji}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => { setMood(null); setMoodStep(false); }}
+                    className="flex-1 bg-white/5 hover:bg-white/10 text-gray-400 py-3 rounded-xl font-semibold transition text-sm"
+                  >
+                    Skip
+                  </button>
+                  <button
+                    onClick={() => setMoodStep(false)}
+                    disabled={mood === null}
+                    className="flex-1 bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 text-white py-3 rounded-xl font-bold transition disabled:opacity-40"
+                  >
+                    Next →
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="p-5 space-y-4">
+                {mood !== null && (
+                  <div className="flex items-center gap-2 bg-white/5 rounded-xl px-4 py-2.5">
+                    <span className="text-2xl">{MOOD_EMOJIS[mood - 1]}</span>
+                    <span className="text-sm text-gray-400">Mood: {mood}/5</span>
+                  </div>
+                )}
                 <div>
                   <label className="text-sm text-gray-400 mb-2 block">Summary for next shift</label>
                   <textarea

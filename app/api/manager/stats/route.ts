@@ -37,5 +37,27 @@ export async function GET() {
     chartData.push({ date: dateStr, count: found?.count || 0, label: d.toLocaleDateString('en', { weekday: 'short' }) });
   }
 
-  return NextResponse.json({ activeShifts, totalNotesToday, urgentToday, shiftsThisWeek, chartData });
+  // Mood data
+  const avgMoodRow = db.prepare(`
+    SELECT AVG(mood) as avgMood FROM shifts
+    WHERE business_id = ? AND mood IS NOT NULL AND ended_at IS NOT NULL AND ended_at >= ?
+  `).get(bizId, weekAgo.toISOString()) as { avgMood: number | null };
+
+  const moodRows = db.prepare(`
+    SELECT DATE(ended_at) as date, AVG(mood) as avgMood, COUNT(*) as count
+    FROM shifts
+    WHERE business_id = ? AND mood IS NOT NULL AND ended_at >= ?
+    GROUP BY DATE(ended_at) ORDER BY date ASC
+  `).all(bizId, weekAgo.toISOString()) as Array<{ date: string; avgMood: number; count: number }>;
+
+  const moodByDay: Array<{ date: string; avgMood: number | null; label: string }> = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().split('T')[0];
+    const found = moodRows.find((m) => m.date === dateStr);
+    moodByDay.push({ date: dateStr, avgMood: found ? Math.round(found.avgMood * 10) / 10 : null, label: d.toLocaleDateString('en', { weekday: 'short' }) });
+  }
+
+  return NextResponse.json({ activeShifts, totalNotesToday, urgentToday, shiftsThisWeek, chartData, avgMood: avgMoodRow.avgMood, moodByDay });
 }

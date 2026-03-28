@@ -3,7 +3,6 @@
   "middleware": {
     "/": {
       "files": [
-        "prerender-manifest.js",
         "server/edge-runtime-webpack.js",
         "server/middleware.js"
       ],
@@ -11,17 +10,13 @@
       "page": "/",
       "matchers": [
         {
-          "regexp": "^(?:\\/(_next\\/data\\/[^/]{1,}))?\\/app(?:\\/((?:[^\\/#\\?]+?)(?:\\/(?:[^\\/#\\?]+?))*))?(.json)?[\\/#\\?]?$",
-          "originalSource": "/app/:path*"
+          "regexp": "^/.*$",
+          "originalSource": "/:path*"
         }
       ],
       "wasm": [],
       "assets": [],
-      "environments": {
-        "previewModeId": "abf4b9ded6d9bcec341d023dac59c31a",
-        "previewModeSigningKey": "549d1c2699a465e87b2181c74f510342264bf65b56e625e0d04bc36462f33729",
-        "previewModeEncryptionKey": "e3614ee95fcc18a7be958f691fae1916a9895c39ada452d00baf11ef5e4bb966"
-      }
+      "environments": {}
     }
   },
   "functions": {},

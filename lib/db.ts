@@ -80,12 +80,25 @@ function initDb(): Database.Database {
     );
   `);
 
+  // handoff_reads table
+  try {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS handoff_reads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shift_id INTEGER NOT NULL,
+        read_by_user_id INTEGER NOT NULL,
+        read_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+  } catch {}
+
   // Migrations for existing databases (ignore errors if columns already exist)
   const migrations = [
     'ALTER TABLE businesses ADD COLUMN type TEXT DEFAULT \'Other\'',
     'ALTER TABLE users ADD COLUMN department TEXT DEFAULT \'All\'',
     'ALTER TABLE shifts ADD COLUMN department TEXT DEFAULT \'All\'',
     'ALTER TABLE notes ADD COLUMN photo_data TEXT',
+    'ALTER TABLE shifts ADD COLUMN mood INTEGER DEFAULT NULL',
   ];
   for (const sql of migrations) {
     try { database.exec(sql); } catch {}

@@ -27,6 +27,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     updates.push('ended_at = ?');
     values.push(body.ended_at);
   }
+  if (body.mood !== undefined) {
+    updates.push('mood = ?');
+    values.push(body.mood);
+  }
 
   if (updates.length === 0) {
     return NextResponse.json({ error: 'No updates provided' }, { status: 400 });

@@ -11,6 +11,8 @@ interface Stats {
   urgentToday: number;
   shiftsThisWeek: number;
   chartData: Array<{ date: string; count: number; label: string }>;
+  avgMood: number | null;
+  moodByDay: Array<{ date: string; avgMood: number | null; label: string }>;
 }
 
 interface ActiveShift {
@@ -156,6 +158,40 @@ export default function ManagerPage() {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Mood trend */}
+      <div className="bg-[#1a1a1a] border border-white/5 rounded-2xl p-5 mb-4">
+        <h2 className="font-bold mb-1 flex items-center gap-2">
+          <span className="text-lg">😊</span>
+          Team Mood (7 days)
+        </h2>
+        {stats?.avgMood != null ? (
+          <p className="text-sm text-gray-500 mb-4">
+            Avg: {stats.avgMood.toFixed(1)}/5 — {['', '😫 Rough', '😟 Tough', '😐 Okay', '🙂 Good', '😊 Great'][Math.round(stats.avgMood)]}
+          </p>
+        ) : (
+          <p className="text-sm text-gray-600 mb-4">No mood data yet</p>
+        )}
+        <div className="flex items-end gap-2 h-20">
+          {stats?.moodByDay.map((day) => {
+            const pct = day.avgMood != null ? (day.avgMood / 5) * 100 : 0;
+            return (
+              <div key={day.date} className="flex-1 flex flex-col items-center gap-1">
+                {day.avgMood != null && (
+                  <span className="text-xs text-gray-500">{day.avgMood.toFixed(1)}</span>
+                )}
+                <div
+                  className={`w-full rounded-t-md min-h-[4px] transition-all ${
+                    day.avgMood != null ? 'bg-gradient-to-t from-purple-500 to-pink-400' : 'bg-white/5'
+                  }`}
+                  style={{ height: `${Math.max(pct, 4)}%` }}
+                />
+                <span className="text-xs text-gray-600">{day.label}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 

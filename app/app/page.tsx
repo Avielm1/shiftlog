@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Play, Clock, FileText, AlertTriangle, CheckSquare, History, Loader2 } from 'lucide-react';
+import { Play, Clock, FileText, AlertTriangle, CheckSquare, History, Loader2, CheckCircle } from 'lucide-react';
 
 interface Shift {
   id: number;
@@ -21,6 +21,12 @@ interface Note {
   type: string;
   is_done: number;
   created_at: string;
+}
+
+interface HandoffData {
+  handoff: { id: number; worker_name: string; ended_at: string; summary: string | null } | null;
+  acknowledged: boolean;
+  notes: Note[];
 }
 
 function formatDuration(startedAt: string) {
@@ -41,13 +47,24 @@ function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+function formatTimeAgo(dateStr: string) {
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const hours = Math.floor(diffMs / 3600000);
+  const minutes = Math.floor((diffMs % 3600000) / 60000);
+  if (hours > 23) return `${Math.floor(hours / 24)}d ago`;
+  if (hours > 0) return `${hours}h ${minutes}m ago`;
+  return `${minutes}m ago`;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [activeShift, setActiveShift] = useState<Shift | null>(null);
   const [lastShift, setLastShift] = useState<Shift | null>(null);
   const [lastNotes, setLastNotes] = useState<Note[]>([]);
+  const [handoffData, setHandoffData] = useState<HandoffData | null>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [acknowledging, setAcknowledging] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -55,20 +72,38 @@ export default function DashboardPage() {
 
   async function fetchData() {
     try {
-      const res = await fetch('/api/shifts');
-      const data = await res.json();
+      const [shiftsRes, handoffRes] = await Promise.all([
+        fetch('/api/shifts'),
+        fetch('/api/shifts/latest-handoff'),
+      ]);
+      const data = await shiftsRes.json();
+      const handoff = await handoffRes.json();
+
       if (data.activeShift) setActiveShift(data.activeShift);
       if (data.lastShift) {
         setLastShift(data.lastShift);
-        // Fetch notes for last shift
         const notesRes = await fetch(`/api/notes?shiftId=${data.lastShift.id}`);
         const notesData = await notesRes.json();
         setLastNotes(notesData.notes?.slice(0, 5) || []);
       }
+      setHandoffData(handoff);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function acknowledge() {
+    if (!handoffData?.handoff) return;
+    setAcknowledging(true);
+    try {
+      await fetch(`/api/shifts/${handoffData.handoff.id}/acknowledge`, { method: 'POST' });
+      setHandoffData(prev => prev ? { ...prev, acknowledged: true } : prev);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAcknowledging(false);
     }
   }
 
@@ -90,6 +125,8 @@ export default function DashboardPage() {
     return <FileText className="w-4 h-4 text-gray-400 shrink-0" />;
   };
 
+  const hasUnreadHandoff = handoffData?.handoff && !handoffData.acknowledged && handoffData.notes.length > 0;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -100,6 +137,43 @@ export default function DashboardPage() {
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+      {/* Handoff acknowledgment banner */}
+      {hasUnreadHandoff && handoffData && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5">
+          <div className="flex items-center gap-2 text-amber-400 mb-3">
+            <AlertTriangle className="w-4 h-4" />
+            <span className="text-sm font-bold">Handoff from {handoffData.handoff!.worker_name} — {formatTimeAgo(handoffData.handoff!.ended_at)}</span>
+          </div>
+          <div className="space-y-2 mb-4">
+            {handoffData.notes.map(note => (
+              <div
+                key={note.id}
+                className={`flex items-start gap-2 text-sm p-2.5 rounded-lg ${
+                  note.type === 'urgent' ? 'bg-red-500/10 text-red-300' : 'bg-white/5 text-gray-300'
+                } ${note.is_done ? 'opacity-50' : ''}`}
+              >
+                {noteTypeIcon(note.type)}
+                <span className={note.is_done ? 'line-through' : ''}>{note.content}</span>
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={acknowledge}
+            disabled={acknowledging}
+            className="w-full flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-black font-bold py-3 rounded-xl transition disabled:opacity-50"
+          >
+            {acknowledging ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <>
+                <CheckCircle className="w-4 h-4" />
+                Got it — I read this
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Active shift banner */}
       {activeShift && (
         <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-5">
@@ -125,20 +199,26 @@ export default function DashboardPage() {
         <div className="bg-[#1a1a1a] rounded-2xl p-6 border border-white/5">
           <h2 className="text-xl font-bold mb-1">Ready to start?</h2>
           <p className="text-gray-400 text-sm mb-5">Begin logging your shift activities</p>
-          <button
-            onClick={startShift}
-            disabled={starting}
-            className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 text-white py-5 rounded-xl font-bold text-xl flex items-center justify-center gap-3 disabled:opacity-50 transition active:scale-[0.98]"
-          >
-            {starting ? (
-              <Loader2 className="w-6 h-6 animate-spin" />
-            ) : (
-              <>
-                <Play className="w-6 h-6 fill-white" />
-                Start My Shift
-              </>
-            )}
-          </button>
+          {hasUnreadHandoff ? (
+            <div className="w-full bg-white/5 border border-white/10 text-gray-500 py-5 rounded-xl font-bold text-base text-center cursor-not-allowed">
+              Read the handoff above first
+            </div>
+          ) : (
+            <button
+              onClick={startShift}
+              disabled={starting}
+              className="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 text-white py-5 rounded-xl font-bold text-xl flex items-center justify-center gap-3 disabled:opacity-50 transition active:scale-[0.98]"
+            >
+              {starting ? (
+                <Loader2 className="w-6 h-6 animate-spin" />
+              ) : (
+                <>
+                  <Play className="w-6 h-6 fill-white" />
+                  Start My Shift
+                </>
+              )}
+            </button>
+          )}
         </div>
       )}
 

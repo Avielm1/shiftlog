@@ -1,0 +1,3 @@
+data/*.db
+generate-icons.js
+node_modules
